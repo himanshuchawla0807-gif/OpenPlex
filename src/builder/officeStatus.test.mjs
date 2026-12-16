@@ -27,3 +27,15 @@ test('feed bounds, thread parents and source keys survive while invalid roles ar
 })
 
 test('common credentials are redacted from report evidence while task text survives',()=>{const raw='Task review ready. API_KEY=private-value Authorization: Bearer private-token password="private password"';const clean=redactStatusText(raw);assert.ok(clean.includes('Task review ready'));for(const secret of ['private-value','private-token','private password'])assert.ok(!clean.includes(secret));assert.ok(clean.includes('[redacted]'))})
+
+test('status snapshots redact credentials before truncating their surrounding context',()=>{
+ const employee=hiredEmployees([fixture()])[0]
+ const tail='password="private-value" '+ 'x'.repeat(13985)
+ const message='API_KEY="start '+ 'y'.repeat(2500) +'private-value"'
+ const evidence=JSON.parse(employeeStatusEvidence(employee,{status:'complete',messages:[{role:'agent',text:message}]},[{role:'user',text:message}],tail,false,false))
+ assert.ok(!evidence.terminalTail.includes('private-value'))
+ for(const text of [evidence.streamedConversation,evidence.terminalConversation]){
+  assert.ok(!text.includes('yyyy'))
+  assert.ok(text.includes('[redacted]'))
+ }
+})

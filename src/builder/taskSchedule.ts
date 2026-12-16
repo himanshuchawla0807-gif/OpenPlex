@@ -30,6 +30,9 @@ export function addScheduledTask(tasks:ScheduledTask[],task:ScheduledTask):Sched
 export function cancelScheduledTask(tasks:ScheduledTask[],id:string,now=Date.now()):ScheduledTask[]{
  return tasks.map(t=>t.id===id&&t.status==='pending'?{...t,status:'cancelled',finishedAt:now}:t)
 }
+export function nativeScheduleAvailable(key:string,inventoryReady:boolean,terminalKeys:ReadonlySet<string>,workingKeys:ReadonlySet<string>):boolean{
+ return inventoryReady&&!terminalKeys.has(key)&&!workingKeys.has(key)
+}
 export function dueScheduledTasks(tasks:ScheduledTask[],sessions:AgentSessions,canRun:(key:string)=>boolean,now=Date.now()):ScheduledTask[]{
  const busy=new Set(tasks.filter(t=>t.status==='running').map(t=>t.key)),due:ScheduledTask[]=[]
  for(const task of [...tasks].sort((a,b)=>a.dueAt-b.dueAt||a.createdAt-b.createdAt)){

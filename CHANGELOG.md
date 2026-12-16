@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Scheduled tasks wait for the Mac app to report open terminals and for the assigned employee to be free.
+- Office Communicate redacts recognized credentials before shortening messages and terminal output for status reports.
+
 ## 0.1.0 source beta — 23 October 2026
 
 - Twelve room types and forty illustrated coworkers, with project-scoped hiring.
