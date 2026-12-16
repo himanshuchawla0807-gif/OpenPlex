@@ -45,10 +45,26 @@ export function settleScheduledTasks(tasks:ScheduledTask[],sessions:AgentSession
  return tasks.map(task=>{
   const session=sessions[task.key]
   if(task.status!=='running'||!task.startedAt||!session?.startedAt||session.startedAt<task.startedAt||!session.finishedAt||session.finishedAt<session.startedAt||session.lastTask!==task.prompt||!['complete','attention'].includes(session.status))return task
-  return {...task,status:session.status==='complete'?'completed':'attention',finishedAt:session.finishedAt} as ScheduledTask
+  const error=session.status==='attention'?session.messages.findLast(message=>message.role==='event')?.text:undefined
+  return {...task,status:session.status==='complete'?'completed':'attention',finishedAt:session.finishedAt,error:error?.slice(0,1000)} as ScheduledTask
  })
 }
 interface ScheduleOptions {sessions:AgentSessions;canRun:(key:string)=>boolean;doRun:(key:string,prompt:string)=>boolean}
+export function tickScheduledTasks(getTasks:()=>ScheduledTask[],save:(tasks:ScheduledTask[])=>boolean,options:ScheduleOptions,now=Date.now()){
+ const {sessions,canRun,doRun}=options
+ const previous=getTasks()
+ const settled=settleScheduledTasks(previous,sessions)
+ // Retry settlement when storage recovers, even without another native event.
+ if(settled.some((task,index)=>task!==previous[index])&&!save(settled))return
+ for(const due of dueScheduledTasks(getTasks(),sessions,canRun,now)){
+  // Persist the claim BEFORE launching. A storage failure never launches work.
+  // On restart a persisted running claim becomes attention, never an auto retry.
+  const startedAt=now,claim=getTasks().map(t=>t.id===due.id?{...t,status:'running' as const,startedAt}:t)
+  if(!save(claim))return
+  try{if(doRun(due.key,due.prompt))continue}catch{/* Present a recoverable failure below. */}
+  save(getTasks().map(t=>t.id===due.id?{...t,status:'attention',finishedAt:Date.now(),error:'The task could not start. Check the employee profile and authorized project folder.'}:t))
+ }
+}
 export function useTaskSchedule(options:ScheduleOptions){
  const [tasks,setTasks]=useState<ScheduledTask[]>(()=>{try{return parseTaskSchedule(JSON.parse(localStorage.getItem(TASK_SCHEDULE_KEY)??'[]'))}catch{return []}})
  const [saveError,setSaveError]=useState(false)
@@ -68,15 +84,7 @@ export function useTaskSchedule(options:ScheduleOptions){
  useEffect(()=>{
   const tick=()=>{
    if(!nativeAvailable())return
-   const {sessions,canRun,doRun}=latest.current
-   for(const due of dueScheduledTasks(current.current,sessions,canRun)){
-    // Persist the claim BEFORE launching. A storage failure never launches work.
-    // On restart a persisted running claim becomes attention, never an auto retry.
-    const startedAt=Date.now(),claim=current.current.map(t=>t.id===due.id?{...t,status:'running' as const,startedAt}:t)
-    if(!saver.current(claim))return
-    try{if(doRun(due.key,due.prompt))continue}catch{/* Present a recoverable failure below. */}
-    saver.current(current.current.map(t=>t.id===due.id?{...t,status:'attention',finishedAt:Date.now(),error:'The task could not start. Check the employee profile and authorized project folder.'}:t))
-   }
+   tickScheduledTasks(()=>current.current,saver.current,latest.current)
   }
   const timer=window.setInterval(tick,1000)
   return ()=>window.clearInterval(timer)
