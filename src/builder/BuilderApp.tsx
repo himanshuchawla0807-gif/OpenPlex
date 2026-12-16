@@ -14,7 +14,7 @@ import {EmployeeBuilderPage} from './EmployeeBuilderPage'
 import {EmployeeDesk} from './EmployeeDesk'
 import {defaultProfile,employeeBrief,employeeKey,profileError,type EmployeeProfile} from './employees'
 import {nativeAvailable,nativeCommand,useAgentSessions} from './agentSessions'
-import {useTaskSchedule} from './taskSchedule'
+import {nativeScheduleAvailable,useTaskSchedule} from './taskSchedule'
 import {harnessInfo} from './harnesses'
 import {HarnessTerminal} from './HarnessTerminal'
 import './builder.css'
@@ -65,7 +65,8 @@ export default function BuilderApp(){
  useEffect(()=>{const receive=(event:Event)=>{const d=(event as CustomEvent).detail;if(typeof d?.key==='string')setPreparation(current=>({...current,[d.key]:d.kind==='prepared'?{directory:d.directory}:{error:d.text}}))};window.addEventListener('openplex-employee',receive);return ()=>window.removeEventListener('openplex-employee',receive)},[])
  useEffect(()=>{const receive=(event:Event)=>{const d=(event as CustomEvent).detail;if(typeof d?.key!=='string'||typeof d.working!=='boolean')return;setWorkingKeys(previous=>{const next=new Set(previous);if(d.working)next.add(d.key);else next.delete(d.key);return next})};window.addEventListener('openplex-activity',receive);return()=>window.removeEventListener('openplex-activity',receive)},[])
  const lookupEmployee=(key:string)=>{for(const project of projects)for(const room of project.rooms)for(const index of room.staff)if(`${project.id}:${employeeKey(room.id,index)}`===key)return {project,room,index,profile:project.employeeProfiles?.[employeeKey(room.id,index)]??defaultProfile(index)};return null}
- const schedule=useTaskSchedule({sessions,canRun:key=>{const entry=lookupEmployee(key);return !!entry?.project.workingDirectory&&!profileError(entry.profile)&&harnessInfo(entry.profile.harness).mode==='integrated'&&!terminalKeys.has(key)},doRun:(key,prompt)=>{const entry=lookupEmployee(key);if(!entry?.project.workingDirectory||profileError(entry.profile)||terminalKeys.has(key))return false;begin(key,prompt);nativeCommand({action:'run',key,profile:entry.profile,harness:entry.profile.harness,projectId:entry.project.id,directory:entry.project.workingDirectory,threadId:sessions[key]?.threadId,prompt,brief:employeeBrief(entry.profile),systemPrompt:entry.profile.systemPrompt,mcp:entry.profile.mcp,context:entry.project.officeContext?.[entry.room.id]??'',allowEdits:false});return true}})
+ const nativeReady=(key:string)=>nativeScheduleAvailable(key,inventoryReady,terminalKeys,workingKeys)
+ const schedule=useTaskSchedule({sessions,canRun:key=>{const entry=lookupEmployee(key);return !!entry?.project.workingDirectory&&!profileError(entry.profile)&&harnessInfo(entry.profile.harness).mode==='integrated'&&nativeReady(key)},doRun:(key,prompt)=>{const entry=lookupEmployee(key);if(!entry?.project.workingDirectory||profileError(entry.profile)||!nativeReady(key))return false;begin(key,prompt);nativeCommand({action:'run',key,profile:entry.profile,harness:entry.profile.harness,projectId:entry.project.id,directory:entry.project.workingDirectory,threadId:sessions[key]?.threadId,prompt,brief:employeeBrief(entry.profile),systemPrompt:entry.profile.systemPrompt,mcp:entry.profile.mcp,context:entry.project.officeContext?.[entry.room.id]??'',allowEdits:false});return true}})
  const active=projects.find(project=>project.id===activeId)
  const definitions=useMemo(()=>active?projectDefinitions(active):[],[active])
  const staff=useMemo(()=>Object.fromEntries(active?.rooms.map(room=>[room.id,room.staff])??[]),[active])

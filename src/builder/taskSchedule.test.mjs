@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {addScheduledTask,cancelScheduledTask,dueScheduledTasks,parseTaskSchedule,settleScheduledTasks} from './taskSchedule.ts'
+import {nativeScheduleAvailable,addScheduledTask,cancelScheduledTask,dueScheduledTasks,parseTaskSchedule,settleScheduledTasks} from './taskSchedule.ts'
 const task=(extra={})=>({id:'task-one',key:'project:room:oscar',prompt:'Review the project',dueAt:1000,createdAt:500,status:'pending',...extra})
 test('schedule parsing rejects malformed records and duplicate identities',()=>{
  const parsed=parseTaskSchedule([task(),task(),task({id:'x',dueAt:'1000'}),task({id:'y',prompt:' '}),task({id:'z',status:'unknown'}),task({id:'k',key:'__proto__'}),null,[]])
@@ -63,4 +63,13 @@ test('a full schedule can replace its oldest finished entry, but not unresolved 
  assert.ok(!result.includes(cancelled))
  const unresolved=Array.from({length:500},(_,i)=>task({id:'pending-'+i}))
  assert.equal(addScheduledTask(unresolved,next),unresolved)
+})
+
+test('scheduled work waits for native inventory and busy employees without blocking others',()=>{
+ const tasks=[task(),task({key:'free',id:'other'})]
+ const available=(ready,terminal,working)=>dueScheduledTasks(tasks,{},key=>nativeScheduleAvailable(key,ready,new Set(terminal),new Set(working)),2000)
+ assert.deepEqual(available(false,[],[]),[])
+ assert.deepEqual(available(true,[tasks[0].key],[]),[tasks[1]])
+ assert.deepEqual(available(true,[],[tasks[1].key]),[tasks[0]])
+ assert.deepEqual(available(true,[],[]),tasks)
 })
