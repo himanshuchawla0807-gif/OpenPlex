@@ -74,7 +74,8 @@ Scheduled tasks persist locally and run only while the Mac workspace is open,
 with a valid employee profile, chosen project folder, and no active work for that
 employee. Scheduled work uses the current saved profile and read-only defaults.
 OpenPlex saves claims before launch. If it cannot save a finished task, it retries
-that write before launching more scheduled work. A failed run can show the last
+that write before launching more scheduled work. A refused launch is recorded as
+needing attention when storage comes back. A failed run can show the last
 status message from the employee session. Interrupted claims recover as attention
 and require a new schedule to run again. Pending tasks
 can be cancelled. The queue keeps up to 500 entries. At capacity, adding a

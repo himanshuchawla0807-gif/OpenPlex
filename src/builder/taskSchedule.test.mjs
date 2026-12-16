@@ -84,18 +84,18 @@ test('a temporary write failure on completion does not hold the employee queue f
  const getTasks=()=>current
  const save=tasks=>{if(!writable)return false;current=tasks;return true}
 
- tickScheduledTasks(getTasks,save,options,2100)
+ tickScheduledTasks(getTasks,save,options,2100,new Map())
  assert.equal(current[0],first)
  assert.deepEqual(attempted,[])
 
  // The agent session is unchanged when storage becomes writable again.
  writable=true
- tickScheduledTasks(getTasks,save,options,2200)
+ tickScheduledTasks(getTasks,save,options,2200,new Map())
  assert.equal(current[0].status,'completed')
  assert.equal(current[1].status,'running')
  assert.equal(current[1].startedAt,2200)
  assert.equal(attempted.length,1)
- tickScheduledTasks(getTasks,save,options,2300)
+ tickScheduledTasks(getTasks,save,options,2300,new Map())
  assert.equal(attempted.length,1)
 })
 
@@ -107,4 +107,30 @@ test('a rejected scheduled launch retains the reason supplied by its session',()
  assert.equal(result.status,'attention')
  assert.equal(result.error,messages[1].text)
  assert.equal(parseTaskSchedule([result])[0].error,messages[1].text)
+})
+
+test('a refused launch is saved after storage recovers without trying it twice',()=>{
+ const initial=task()
+ const second=task({id:'next',dueAt:1600})
+ const pendingFailures=new Map()
+ let current=[initial,second],writable=true,launches=0
+ const getTasks=()=>current
+ const save=tasks=>{if(!writable)return false;current=tasks;return true}
+ const options={sessions:{},canRun:()=>true,doRun:()=>{
+  launches++
+  if(launches===1){writable=false;return false}
+  return true
+ }}
+ tickScheduledTasks(getTasks,save,options,1500,pendingFailures)
+ assert.equal(current[0].status,'running')
+ assert.equal(launches,1)
+ assert.equal(current[1].status,'pending')
+ writable=true
+ tickScheduledTasks(getTasks,save,options,1700,pendingFailures)
+ assert.equal(current[0].status,'attention')
+ assert.equal(current[1].status,'running')
+ assert.equal(launches,2)
+ assert.equal(pendingFailures.size,0)
+ tickScheduledTasks(getTasks,save,options,1800,pendingFailures)
+ assert.equal(launches,2)
 })

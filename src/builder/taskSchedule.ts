@@ -50,8 +50,13 @@ export function settleScheduledTasks(tasks:ScheduledTask[],sessions:AgentSession
  })
 }
 interface ScheduleOptions {sessions:AgentSessions;canRun:(key:string)=>boolean;doRun:(key:string,prompt:string)=>boolean}
-export function tickScheduledTasks(getTasks:()=>ScheduledTask[],save:(tasks:ScheduledTask[])=>boolean,options:ScheduleOptions,now=Date.now()){
+export function tickScheduledTasks(getTasks:()=>ScheduledTask[],save:(tasks:ScheduledTask[])=>boolean,options:ScheduleOptions,now:number,failedLaunches:Map<string,ScheduledTask>){
  const {sessions,canRun,doRun}=options
+ if(failedLaunches.size){
+  const recovered=getTasks().map(task=>task.status==='running'?failedLaunches.get(task.id)??task:task)
+  if(!save(recovered))return
+  failedLaunches.clear()
+ }
  const previous=getTasks()
  const settled=settleScheduledTasks(previous,sessions)
  // Retry settlement when storage recovers, even without another native event.
@@ -62,13 +67,18 @@ export function tickScheduledTasks(getTasks:()=>ScheduledTask[],save:(tasks:Sche
   const startedAt=now,claim=getTasks().map(t=>t.id===due.id?{...t,status:'running' as const,startedAt}:t)
   if(!save(claim))return
   try{if(doRun(due.key,due.prompt))continue}catch{/* Present a recoverable failure below. */}
-  save(getTasks().map(t=>t.id===due.id?{...t,status:'attention',finishedAt:Date.now(),error:'The task could not start. Check the employee profile and authorized project folder.'}:t))
+  const failure:ScheduledTask={...due,startedAt,status:'attention',finishedAt:Date.now(),error:'The task could not start. Check the employee profile and authorized project folder.'}
+  if(!save(getTasks().map(task=>task.id===due.id?failure:task))){
+   failedLaunches.set(due.id,failure)
+   return
+  }
  }
 }
 export function useTaskSchedule(options:ScheduleOptions){
  const [tasks,setTasks]=useState<ScheduledTask[]>(()=>{try{return parseTaskSchedule(JSON.parse(localStorage.getItem(TASK_SCHEDULE_KEY)??'[]'))}catch{return []}})
  const [saveError,setSaveError]=useState(false)
  const current=useRef(tasks),latest=useRef(options)
+ const failedLaunches=useRef(new Map<string,ScheduledTask>())
  // Effects and callbacks consult the latest synchronous queue, including a claim
  // made earlier in this same tick, before React commits its next render.
  const save=(next:ScheduledTask[])=>{
@@ -84,7 +94,7 @@ export function useTaskSchedule(options:ScheduleOptions){
  useEffect(()=>{
   const tick=()=>{
    if(!nativeAvailable())return
-   tickScheduledTasks(()=>current.current,saver.current,latest.current)
+   tickScheduledTasks(()=>current.current,saver.current,latest.current,Date.now(),failedLaunches.current)
   }
   const timer=window.setInterval(tick,1000)
   return ()=>window.clearInterval(timer)
