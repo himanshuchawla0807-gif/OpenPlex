@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {nativeScheduleAvailable,addScheduledTask,cancelScheduledTask,dueScheduledTasks,parseTaskSchedule,settleScheduledTasks} from './taskSchedule.ts'
+import {tickScheduledTasks,nativeScheduleAvailable,addScheduledTask,cancelScheduledTask,dueScheduledTasks,parseTaskSchedule,settleScheduledTasks} from './taskSchedule.ts'
 const task=(extra={})=>({id:'task-one',key:'project:room:oscar',prompt:'Review the project',dueAt:1000,createdAt:500,status:'pending',...extra})
 test('schedule parsing rejects malformed records and duplicate identities',()=>{
  const parsed=parseTaskSchedule([task(),task(),task({id:'x',dueAt:'1000'}),task({id:'y',prompt:' '}),task({id:'z',status:'unknown'}),task({id:'k',key:'__proto__'}),null,[]])
@@ -72,4 +72,39 @@ test('scheduled work waits for native inventory and busy employees without block
  assert.deepEqual(available(true,[tasks[0].key],[]),[tasks[1]])
  assert.deepEqual(available(true,[],[tasks[1].key]),[tasks[0]])
  assert.deepEqual(available(true,[],[]),tasks)
+})
+
+test('a temporary write failure on completion does not hold the employee queue forever',()=>{
+ const first=task({status:'running',startedAt:1500})
+ const next=task({id:'second',dueAt:2000})
+ let current=[first,next], writable=false
+ const attempted=[]
+ const sessions={[first.key]:{status:'complete',messages:[],lastTask:first.prompt,startedAt:1500,finishedAt:2000}}
+ const options={sessions,canRun:()=>true,doRun:(key,prompt)=>{attempted.push({key,prompt});return true}}
+ const getTasks=()=>current
+ const save=tasks=>{if(!writable)return false;current=tasks;return true}
+
+ tickScheduledTasks(getTasks,save,options,2100)
+ assert.equal(current[0],first)
+ assert.deepEqual(attempted,[])
+
+ // The agent session is unchanged when storage becomes writable again.
+ writable=true
+ tickScheduledTasks(getTasks,save,options,2200)
+ assert.equal(current[0].status,'completed')
+ assert.equal(current[1].status,'running')
+ assert.equal(current[1].startedAt,2200)
+ assert.equal(attempted.length,1)
+ tickScheduledTasks(getTasks,save,options,2300)
+ assert.equal(attempted.length,1)
+})
+
+test('a rejected scheduled launch retains the reason supplied by its session',()=>{
+ const queued=task({status:'running',startedAt:1500})
+ const messages=[{role:'user',text:queued.prompt},{role:'event',text:'The project folder is no longer available.'}]
+ const sessions={[queued.key]:{status:'attention',messages,lastTask:queued.prompt,startedAt:1500,finishedAt:1600}}
+ const result=settleScheduledTasks([queued],sessions)[0]
+ assert.equal(result.status,'attention')
+ assert.equal(result.error,messages[1].text)
+ assert.equal(parseTaskSchedule([result])[0].error,messages[1].text)
 })

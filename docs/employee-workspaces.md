@@ -73,8 +73,10 @@ Quitting the app terminates its owned processes.
 Scheduled tasks persist locally and run only while the Mac workspace is open,
 with a valid employee profile, chosen project folder, and no active work for that
 employee. Scheduled work uses the current saved profile and read-only defaults.
-Claims are saved before launch; a storage failure prevents launch. Interrupted
-claims recover as attention and are never automatically replayed. Pending tasks
+OpenPlex saves claims before launch. If it cannot save a finished task, it retries
+that write before launching more scheduled work. A failed run can show the last
+status message from the employee session. Interrupted claims recover as attention
+and require a new schedule to run again. Pending tasks
 can be cancelled. The queue keeps up to 500 entries. At capacity, adding a
 task removes the oldest completed or cancelled entry, if one exists. Pending,
 running and attention entries stay in the queue. This is an app-open queue,
