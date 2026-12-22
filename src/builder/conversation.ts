@@ -81,6 +81,13 @@ export function mergeSubmittedConversation(saved:ConversationMessage[],live:Conv
  * invalidate the local draft; the decoded terminal projection remains fallback. */
 export class TerminalConversationInput {
  private text='';private cursor=0;private escape='';private pasting=false;private known=true
+ private previousCharacter():number {
+  const codePoint=[...this.text.slice(Math.max(0,this.cursor-2),this.cursor)].at(-1)
+  return this.cursor-(codePoint?.length??0)
+ }
+ private nextCharacter():number {
+  return Math.min(this.text.length,this.cursor+((this.text.codePointAt(this.cursor)??0)>0xffff?2:1))
+ }
  write(data:string):string[]{
   const submitted:string[]=[]
   for(const ch of data){
@@ -91,11 +98,11 @@ export class TerminalConversationInput {
     const sequence=this.escape;this.escape=''
     if(sequence==='\x1b[200~'){this.pasting=true;this.known=true;this.text='';this.cursor=0}
     else if(sequence==='\x1b[201~')this.pasting=false
-    else if(sequence==='\x1b[D')this.cursor=Math.max(0,this.cursor-1)
-    else if(sequence==='\x1b[C')this.cursor=Math.min(this.text.length,this.cursor+1)
+    else if(sequence==='\x1b[D')this.cursor=this.previousCharacter()
+    else if(sequence==='\x1b[C')this.cursor=this.nextCharacter()
     else if(sequence==='\x1b[H'||sequence==='\x1b[1~')this.cursor=0
     else if(sequence==='\x1b[F'||sequence==='\x1b[4~')this.cursor=this.text.length
-    else if(sequence==='\x1b[3~')this.text=this.text.slice(0,this.cursor)+this.text.slice(this.cursor+1)
+    else if(sequence==='\x1b[3~')this.text=this.text.slice(0,this.cursor)+this.text.slice(this.nextCharacter())
     else this.known=false
     continue
    }
@@ -111,7 +118,7 @@ export class TerminalConversationInput {
    if(ch==='\x15'){this.text=this.text.slice(this.cursor);this.cursor=0;continue}
    if(ch==='\x0b'){this.text=this.text.slice(0,this.cursor);continue}
    if(ch==='\x17'){const before=this.text.slice(0,this.cursor).replace(/\S+\s*$/,'');this.text=before+this.text.slice(this.cursor);this.cursor=before.length;continue}
-   if(ch==='\x7f'||ch==='\b'){if(this.cursor){this.text=this.text.slice(0,this.cursor-1)+this.text.slice(this.cursor);this.cursor--}continue}
+   if(ch==='\x7f'||ch==='\b'){if(this.cursor){const before=this.previousCharacter();this.text=this.text.slice(0,before)+this.text.slice(this.cursor);this.cursor=before}continue}
    if(ch<' '&&ch!=='\n'&&ch!=='\r'&&ch!=='\t'){this.known=false;continue}
    if(this.text.length<40000){this.text=this.text.slice(0,this.cursor)+ch+this.text.slice(this.cursor);this.cursor+=ch.length}
   }

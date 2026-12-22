@@ -17,7 +17,8 @@ export function saveBuilderHistory(storage:StorageLike,key:string,messages:Build
 }
 export function saveBuilderRevision(storage:StorageLike,key:string,profile:EmployeeProfile,now=Date.now()){
  let previous:{at:number;profile:EmployeeProfile}[]=[]
- try{const saved=JSON.parse(storage.getItem(key+':revisions')??'[]');if(Array.isArray(saved))previous=saved}catch{/* Begin a fresh revision list. */}
+ try{const saved=JSON.parse(storage.getItem(key+':revisions')??'[]');if(Array.isArray(saved))previous=saved.filter(entry=>
+  entry&&Number.isFinite(entry.at)&&entry.profile&&typeof entry.profile==='object'&&!Array.isArray(entry.profile))}catch{/* Begin a fresh revision list. */}
  if(JSON.stringify(previous.at(-1)?.profile)===JSON.stringify(profile))return
  storage.setItem(key+':revisions',JSON.stringify([...previous,{at:now,profile}].slice(-20)))
 }
