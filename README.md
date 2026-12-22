@@ -34,6 +34,8 @@ Office Communicate is a Slack-style status feed for your office. Ask “What’s
 
 Each supported employee answers through a **separate reporting request** using a snapshot of its own recent work. The working chat keeps running. Replies link back to their source conversation and should distinguish completed evidence, remaining work, blockers and things the agent does not know. Codex and Claude Code have status-report adapters; other harnesses show an explicit capability limit.
 
+In a room conversation, selected employees receive the shared room notes and as many recent complete messages as fit. Older messages can remain visible in the room after they fall out of the context sent to an employee.
+
 This is not autonomous company management. Cross-office orchestration, a manager hierarchy and shared/vector memory are future work, not hidden features of this release.
 
 ## Get started

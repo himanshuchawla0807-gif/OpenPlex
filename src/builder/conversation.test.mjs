@@ -122,3 +122,10 @@ test('builder message limits account for UTF-8 bytes and attachment headings',()
  assert.equal(builderMessageSizeError('a'.repeat(80000)),null)
  assert.match(builderMessageSizeError('a'.repeat(80001)),/80,000 characters/)
 })
+
+test('terminal editing moves across and deletes whole Unicode code points',()=>{
+ const input=new TerminalConversationInput()
+ assert.deepEqual(input.write('A😀B\x1b[D\x7f\r'),['AB'])
+ assert.deepEqual(input.write('A😀B\x1b[H\x1b[C\x1b[3~\r'),['AB'])
+ assert.deepEqual(input.write('A😀B\x1b[D\x1b[D!\r'),['A!😀B'])
+})

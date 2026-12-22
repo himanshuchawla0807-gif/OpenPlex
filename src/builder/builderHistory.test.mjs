@@ -12,3 +12,11 @@ test('legacy history stays readable even when storage refuses migration',()=>{
  s.setItem=()=>{throw Error('Storage quota exceeded')}
  assert.deepEqual(loadBuilderHistory(s,'a',1000),messages)
 })
+
+test('a corrupt revision entry does not prevent saving an edited profile',()=>{
+ const s=storage()
+ const previous={at:1000,profile:{name:'Oscar'}}
+ s.setItem('a:revisions',JSON.stringify([previous,null]))
+ saveBuilderRevision(s,'a',{name:'Oscar',role:'Analyst'},1001)
+ assert.deepEqual(JSON.parse(s.getItem('a:revisions')),[previous,{at:1001,profile:{name:'Oscar',role:'Analyst'}}])
+})

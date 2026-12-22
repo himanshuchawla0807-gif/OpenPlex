@@ -42,3 +42,13 @@ test('builder merges files by the name that will actually be stored',()=>{
  assert.throws(()=>patch({instructions:[{name:'team/policy.md',content:'A'},{name:'team_policy.md',content:'B'}]},profile),/duplicate filename/)
  assert.deepEqual(patch({remove:{instructions:['team/policy.md']}},profile).instructions,[])
 })
+
+test('room context preserves shared notes and the newest messages at the size limit',()=>{
+ const messages=Array.from({length:8},(_,i)=>({id:String(i),role:'user',name:'You',text:`message ${i} `+'x'.repeat(11000),at:i}))
+ const context=roomConversationContext(messages,'Always check the handoff notes.')
+ assert.ok(context.startsWith('Shared room notes:\n\nAlways check the handoff notes.'))
+ assert.ok(context.includes('Shared room conversation'))
+ assert.ok(context.includes('You: message 7'))
+ assert.ok(!context.includes('message 0'))
+ assert.ok(context.length<=50000)
+})
